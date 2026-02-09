@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎯 Trie & Classe — Finalités & Performance</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --eco: #3B82F6;
+    --eco-bg: rgba(59,130,246,0.12);
+    --soc: #F59E0B;
+    --soc-bg: rgba(245,158,11,0.12);
+    --sot: #10B981;
+    --sot-bg: rgba(16,185,129,0.12);
+    --perf: #A855F7;
+    --perf-bg: rgba(168,85,247,0.12);
+    --bg: #0B1120;
+    --surface: #151D2E;
+    --surface2: #1C2840;
+    --border: rgba(255,255,255,0.06);
+    --text: #E8EDF5;
+    --muted: #7B8BA5;
+    --green: #22C55E;
+    --red: #EF4444;
+    --r: 16px;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'DM Sans',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+  body::before {
+    content:''; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background:
+      radial-gradient(ellipse at 10% 20%, rgba(59,130,246,0.06) 0%, transparent 50%),
+      radial-gradient(ellipse at 90% 80%, rgba(168,85,247,0.05) 0%, transparent 50%);
+  }
+
+  /* ═══ SPLASH ═══ */
+  #splash {
+    position:fixed; inset:0; z-index:100;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    background:var(--bg); padding:2rem;
+    transition: opacity .5s, transform .5s;
+  }
+  #splash.out { opacity:0; transform:scale(1.04); pointer-events:none; }
+
+  .sp-tag {
+    font-family:'JetBrains Mono',monospace; font-size:.65rem;
+    letter-spacing:4px; text-transform:uppercase; color:var(--eco);
+    margin-bottom:1.2rem; opacity:0; animation:up .6s .2s forwards;
+  }
+  .sp-title {
+    font-size:clamp(2rem,5.5vw,3.8rem); font-weight:900;
+    text-align:center; line-height:1.1; margin-bottom:.4rem;
+    opacity:0; animation:up .6s .35s forwards;
+  }
+  .sp-title em {
+    font-style:normal;
+    background:linear-gradient(135deg,var(--eco),var(--perf),var(--sot));
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text;
+  }
+  .sp-sub {
+    font-size:1rem; color:var(--muted); text-align:center;
+    max-width:500px; line-height:1.6; margin-bottom:2rem;
+    opacity:0; animation:up .6s .5s forwards;
+  }
+  .sp-how {
+    display:grid; grid-template-columns:repeat(3,1fr); gap:.8rem;
+    max-width:520px; width:100%; margin-bottom:2.5rem;
+    opacity:0; animation:up .6s .6s forwards;
+  }
+  .sp-step {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:var(--r); padding:1.2rem .8rem; text-align:center;
+  }
+  .sp-step-icon { font-size:1.5rem; margin-bottom:.4rem; }
+  .sp-step-txt { font-size:.8rem; color:var(--muted); line-height:1.4; }
+  .sp-go {
+    padding:.95rem 2.8rem; font-family:'DM Sans',sans-serif;
+    font-size:1.1rem; font-weight:700; border:none; border-radius:50px;
+    background:linear-gradient(135deg,var(--eco),var(--perf));
+    color:#fff; cursor:pointer;
+    opacity:0; animation:up .6s .75s forwards;
+    transition:transform .2s, box-shadow .2s;
+  }
+  .sp-go:hover { transform:translateY(-3px); box-shadow:0 12px 35px rgba(59,130,246,.25); }
+
+  @keyframes up { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:translateY(0)} }
+
+  /* ═══ GAME ═══ */
+  #game { display:none; position:relative; z-index:1; max-width:820px; margin:0 auto; padding:1.5rem 1.2rem 3rem; }
+  #game.on { display:block; animation:up .4s ease; }
+
+  .hdr { display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem; flex-wrap:wrap; gap:.6rem; }
+  .hdr-logo { font-weight:800; font-size:1.15rem; }
+  .hdr-logo em { font-style:normal; color:var(--eco); }
+  .hdr-score {
+    font-family:'JetBrains Mono',monospace; font-size:.95rem; font-weight:700;
+    display:flex; align-items:center; gap:.4rem; color:var(--eco);
+  }
+  .hdr-round {
+    font-family:'JetBrains Mono',monospace; font-size:.7rem;
+    padding:.3rem .8rem; border-radius:20px;
+    border:1px solid var(--border); background:var(--surface);
+    color:var(--muted);
+  }
+
+  .prog { width:100%; height:5px; background:rgba(255,255,255,.05); border-radius:3px; margin-bottom:2rem; overflow:hidden; }
+  .prog-fill { height:100%; border-radius:3px; background:linear-gradient(90deg,var(--eco),var(--perf)); transition:width .5s cubic-bezier(.22,1,.36,1); }
+
+  /* Situation Card */
+  .sit-card {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:var(--r); padding:2rem; margin-bottom:1.5rem;
+    position:relative; overflow:hidden;
+    animation:cardIn .4s cubic-bezier(.22,1,.36,1);
+  }
+  @keyframes cardIn { from{opacity:0;transform:translateY(20px) scale(.98)} to{opacity:1;transform:translateY(0) scale(1)} }
+
+  .sit-label {
+    font-family:'JetBrains Mono',monospace; font-size:.6rem;
+    letter-spacing:3px; text-transform:uppercase; color:var(--muted);
+    margin-bottom:.6rem;
+  }
+  .sit-text { font-size:1.2rem; font-weight:600; line-height:1.55; }
+  .sit-context {
+    margin-top:.8rem; font-size:.85rem; color:var(--muted); line-height:1.5;
+    padding:.7rem 1rem; background:var(--surface2); border-radius:10px;
+    border-left:3px solid rgba(255,255,255,.08);
+  }
+
+  /* Category Buttons */
+  .cats-label { font-size:.85rem; color:var(--muted); margin-bottom:.8rem; font-weight:500; }
+  .cats-grid { display:grid; grid-template-columns:1fr 1fr; gap:.6rem; margin-bottom:.5rem; }
+
+  .cat-btn {
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:.3rem; padding:1.1rem .8rem;
+    font-family:'DM Sans',sans-serif; font-size:.9rem; font-weight:600;
+    border:2px solid var(--border); border-radius:var(--r);
+    background:rgba(255,255,255,.02); color:var(--text);
+    cursor:pointer; transition:all .2s; position:relative; overflow:hidden;
+  }
+  .cat-btn .cat-icon { font-size:1.4rem; }
+  .cat-btn .cat-name { font-size:.82rem; }
+
+  .cat-btn:hover:not(:disabled) { transform:translateY(-2px); }
+  .cat-btn[data-cat="eco"]:hover:not(:disabled) { border-color:var(--eco); background:var(--eco-bg); }
+  .cat-btn[data-cat="soc"]:hover:not(:disabled) { border-color:var(--soc); background:var(--soc-bg); }
+  .cat-btn[data-cat="sot"]:hover:not(:disabled) { border-color:var(--sot); background:var(--sot-bg); }
+  .cat-btn[data-cat="perf"]:hover:not(:disabled) { border-color:var(--perf); background:var(--perf-bg); }
+
+  .cat-btn.right { border-color:var(--green)!important; background:rgba(34,197,94,.12)!important; color:#86EFAC; }
+  .cat-btn.right::after {
+    content:'✓'; position:absolute; top:6px; right:10px;
+    font-size:.9rem; font-weight:800; color:var(--green);
+  }
+  .cat-btn.wrong { border-color:var(--red)!important; background:rgba(239,68,68,.1)!important; color:#FCA5A5; opacity:.6; }
+  .cat-btn.actual { border-color:var(--green)!important; background:rgba(34,197,94,.08)!important; }
+  .cat-btn.actual::after {
+    content:'← Bonne réponse'; position:absolute; top:6px; right:8px;
+    font-size:.6rem; font-weight:700; color:var(--green);
+    font-family:'JetBrains Mono',monospace; letter-spacing:1px;
+  }
+  .cat-btn:disabled { cursor:default; }
+
+  /* Feedback */
+  .fb {
+    display:none; margin-top:1rem; padding:1rem 1.2rem;
+    border-radius:12px; font-size:.88rem; line-height:1.55;
+    animation:up .3s ease;
+  }
+  .fb.on { display:block; }
+  .fb.ok { background:rgba(34,197,94,.08); border:1px solid rgba(34,197,94,.15); color:#86EFAC; }
+  .fb.ko { background:rgba(239,68,68,.08); border:1px solid rgba(239,68,68,.15); color:#FCA5A5; }
+
+  /* Next */
+  .nxt {
+    display:none; margin:1.2rem auto 0; padding:.7rem 1.8rem;
+    font-family:'DM Sans',sans-serif; font-size:.95rem; font-weight:600;
+    border:2px solid rgba(255,255,255,.1); border-radius:50px;
+    background:transparent; color:var(--text); cursor:pointer;
+    transition:all .2s;
+  }
+  .nxt.on { display:block; }
+  .nxt:hover { border-color:var(--eco); color:var(--eco); background:rgba(59,130,246,.06); }
+
+  /* ═══ END ═══ */
+  #end {
+    display:none; position:fixed; inset:0; z-index:100;
+    flex-direction:column; align-items:center; justify-content:center;
+    background:var(--bg); text-align:center; padding:2rem;
+  }
+  #end.on { display:flex; }
+  .e-icon { font-size:3.5rem; margin-bottom:.8rem; animation:bounce 1.5s ease-in-out infinite; }
+  @keyframes bounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+  .e-title {
+    font-size:2.2rem; font-weight:900; margin-bottom:.3rem;
+    background:linear-gradient(135deg,var(--eco),var(--perf));
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text;
+  }
+  .e-sub { font-size:.95rem; color:var(--muted); margin-bottom:2rem; max-width:420px; line-height:1.5; }
+  .e-stats { display:flex; gap:2.5rem; margin-bottom:2rem; flex-wrap:wrap; justify-content:center; }
+  .e-val { font-family:'JetBrains Mono',monospace; font-size:2rem; font-weight:700; color:var(--eco); }
+  .e-lbl { font-size:.72rem; color:var(--muted); margin-top:.2rem; text-transform:uppercase; letter-spacing:1px; }
+  .e-msg {
+    font-size:.9rem; color:var(--muted); margin-bottom:2rem; max-width:480px;
+    line-height:1.6; padding:1.2rem 1.5rem; background:var(--surface);
+    border-radius:var(--r); border:1px solid var(--border);
+  }
+  .e-recap {
+    display:flex; flex-wrap:wrap; gap:.5rem; justify-content:center;
+    margin-bottom:2rem; max-width:500px;
+  }
+  .e-dot {
+    width:32px; height:32px; border-radius:8px;
+    display:flex; align-items:center; justify-content:center;
+    font-size:.85rem;
+  }
+  .e-dot.ok { background:rgba(34,197,94,.15); }
+  .e-dot.ko { background:rgba(239,68,68,.12); }
+  .e-replay {
+    padding:.85rem 2.2rem; font-family:'DM Sans',sans-serif;
+    font-size:1rem; font-weight:700;
+    border:2px solid var(--eco); border-radius:50px;
+    background:transparent; color:var(--eco); cursor:pointer;
+    transition:all .2s;
+  }
+  .e-replay:hover { background:var(--eco); color:var(--bg); }
+
+  .confetti { position:fixed; top:-10px; z-index:101; font-size:1.2rem; animation:fall linear forwards; pointer-events:none; }
+  @keyframes fall { to{transform:translateY(110vh) rotate(720deg); opacity:0} }
+
+  @media(max-width:550px) {
+    .cats-grid { grid-template-columns:1fr; }
+    .sp-how { grid-template-columns:1fr; max-width:280px; }
+    .sit-text { font-size:1.05rem; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══ SPLASH ═══ -->
+<div id="splash">
+  <div class="sp-tag">BTS GPME — CEJM — Brise-Glace</div>
+  <h1 class="sp-title"><em>Trie & Classe</em></h1>
+  <p class="sp-sub">Des situations d'entreprise s'affichent à l'écran. Cliquez sur la bonne catégorie pour les classer. Finalité économique ? Sociale ? Sociétale ? Performance ? À vous de jouer !</p>
+  <div class="sp-how">
+    <div class="sp-step"><div class="sp-step-icon">📄</div><div class="sp-step-txt">Lisez la situation</div></div>
+    <div class="sp-step"><div class="sp-step-icon">👆</div><div class="sp-step-txt">Cliquez sur la bonne catégorie</div></div>
+    <div class="sp-step"><div class="sp-step-icon">💡</div><div class="sp-step-txt">Découvrez l'explication</div></div>
+  </div>
+  <button class="sp-go" onclick="go()">🎯 C'est parti !</button>
+</div>
+
+<!-- ═══ GAME ═══ -->
+<div id="game">
+  <div class="hdr">
+    <div class="hdr-logo">Trie <em>& Classe</em></div>
+    <div class="hdr-round" id="roundTxt">1 / 14</div>
+    <div class="hdr-score">🏆 <span id="scoreTxt">0</span></div>
+  </div>
+  <div class="prog"><div class="prog-fill" id="progFill" style="width:0%"></div></div>
+
+  <div class="sit-card" id="sitCard">
+    <div class="sit-label" id="sitLabel">SITUATION N°1</div>
+    <div class="sit-text" id="sitText"></div>
+    <div class="sit-context" id="sitCtx"></div>
+  </div>
+
+  <div class="cats-label">👆 Dans quelle catégorie classez-vous cette situation ?</div>
+  <div class="cats-grid" id="catsGrid">
+    <button class="cat-btn" data-cat="eco" onclick="pick('eco')">
+      <span class="cat-icon">💰</span><span class="cat-name">Finalité économique</span>
+    </button>
+    <button class="cat-btn" data-cat="soc" onclick="pick('soc')">
+      <span class="cat-icon">👥</span><span class="cat-name">Finalité sociale</span>
+    </button>
+    <button class="cat-btn" data-cat="sot" onclick="pick('sot')">
+      <span class="cat-icon">🌱</span><span class="cat-name">Finalité sociétale</span>
+    </button>
+    <button class="cat-btn" data-cat="perf" onclick="pick('perf')">
+      <span class="cat-icon">📈</span><span class="cat-name">Performance</span>
+    </button>
+  </div>
+
+  <div class="fb" id="fb"></div>
+  <button class="nxt" id="nxtBtn" onclick="next()">Situation suivante →</button>
+</div>
+
+<!-- ═══ END ═══ -->
+<div id="end">
+  <div class="e-icon">🎓</div>
+  <h2 class="e-title">Bravo !</h2>
+  <p class="e-sub">Vous avez classé toutes les situations. Prêts pour le cours !</p>
+  <div class="e-stats">
+    <div><div class="e-val" id="eScore">0</div><div class="e-lbl">Points</div></div>
+    <div><div class="e-val" id="eRight">0</div><div class="e-lbl">Bonnes réponses</div></div>
+    <div><div class="e-val" id="ePct">0%</div><div class="e-lbl">Réussite</div></div>
+  </div>
+  <div class="e-recap" id="eRecap"></div>
+  <div class="e-msg" id="eMsg"></div>
+  <button class="e-replay" onclick="location.reload()">🔄 Rejouer</button>
+</div>
+
+<script>
+// ══════════════════════════════════════════════
+// SITUATIONS — tirées du cours
+// ══════════════════════════════════════════════
+const situations = [
+  {
+    text: "Le magazine 60 Millions de consommateurs a perdu 50 % de ses abonnés en 5 ans et affiche des comptes déficitaires depuis 7 ans. Il risque de cesser son activité.",
+    ctx: "Sans repreneur capable de combler le déficit et de réinvestir, le magazine devra fermer.",
+    answer: "eco",
+    fb: "C'est la finalité économique : sans profit, pas de pérennité. La capacité à générer des revenus est la première condition de survie d'une entreprise."
+  },
+  {
+    text: "Une banque décide d'implanter une agence dans une zone rurale peu peuplée, même si la rentabilité n'est pas garantie.",
+    ctx: "L'objectif est de rendre un service accessible à des habitants éloignés des centres urbains.",
+    answer: "soc",
+    fb: "C'est la finalité sociale : être socialement utile pour ses clients, même si le profit immédiat n'est pas au rendez-vous."
+  },
+  {
+    text: "Une entreprise lance une gamme de produits dont les emballages sont 100 % recyclables pour limiter la production de déchets.",
+    ctx: "Elle investit dans de nouveaux matériaux plus coûteux mais respectueux de l'environnement.",
+    answer: "sot",
+    fb: "C'est la finalité sociétale : l'entreprise agit volontairement pour réduire son impact environnemental et participer au bien collectif."
+  },
+  {
+    text: "Danone affiche comme raison d'être : « Apporter la santé par l'alimentation au plus grand nombre ».",
+    ctx: "C'est un groupe coté en Bourse, leader mondial des produits laitiers.",
+    answer: "eco",
+    fb: "Attention au piège ! La raison d'être est une finalité au sens de Peter Drucker : qualitative, générale et de long terme. Mais Danone reste une entreprise dont la finalité première est économique — produire et vendre pour créer de la richesse."
+  },
+  {
+    text: "Le taux de turn-over d'une PME est passé de 8 % à 22 % en un an. La direction s'inquiète.",
+    ctx: "De nombreux salariés quittent l'entreprise, ce qui génère des coûts de recrutement importants.",
+    answer: "perf",
+    fb: "Le turn-over est un indicateur de performance sociale. Son augmentation révèle un problème de climat social qu'il faut analyser et corriger."
+  },
+  {
+    text: "Une entreprise met en place un plan de formation pour développer les compétences de ses salariés et améliorer leurs perspectives de carrière.",
+    ctx: "Le budget formation a augmenté de 30 % cette année.",
+    answer: "soc",
+    fb: "C'est la finalité sociale : motiver les équipes, apporter une reconnaissance sociale et garantir des conditions de travail favorables."
+  },
+  {
+    text: "Emmanuel Faber, PDG de Danone, est démis de ses fonctions en 2021 car sa stratégie RSE s'oppose aux attentes de profitabilité des actionnaires.",
+    ctx: "Il avait misé sur la durabilité et la responsabilité sociale, mais les résultats financiers n'ont pas suivi.",
+    answer: "perf",
+    fb: "Ce cas illustre que les 3 composantes de la performance (économique, sociale, sociétale) ne sont pas toujours conciliables. Il faut trouver l'équilibre !"
+  },
+  {
+    text: "La Commission européenne publie en 2001 un Livre Vert encourageant les entreprises à intégrer volontairement les questions sociales et écologiques.",
+    ctx: "Ce texte préconise la réduction de l'impact environnemental, la valorisation des employés et l'engagement citoyen.",
+    answer: "sot",
+    fb: "Le Livre Vert de la RSE s'inscrit dans la finalité sociétale : l'entreprise intègre volontairement sa responsabilité envers la société et l'environnement."
+  },
+  {
+    text: "Une PME a augmenté son chiffre d'affaires de 15 % tout en réduisant ses coûts de production de 8 %.",
+    ctx: "Elle a optimisé ses processus sans augmenter ses effectifs.",
+    answer: "perf",
+    fb: "C'est un exemple de performance économique — et plus précisément d'efficience : obtenir de meilleurs résultats en optimisant les moyens engagés."
+  },
+  {
+    text: "Une entreprise adopte une politique de parité homme-femme dans ses postes de direction et publie un rapport sur la diversité.",
+    ctx: "Elle s'engage publiquement contre les discriminations.",
+    answer: "sot",
+    fb: "Parité, diversité, inclusion : ce sont des critères de performance sociétale. L'entreprise joue un rôle actif dans la société au-delà de ses activités commerciales."
+  },
+  {
+    text: "Un boulanger artisanal investit dans un nouveau four pour augmenter sa production et servir plus de clients chaque jour.",
+    ctx: "Son objectif : augmenter son chiffre d'affaires de 20 % cette année.",
+    answer: "eco",
+    fb: "Produire plus pour vendre plus et créer de la richesse supplémentaire — c'est la finalité économique dans sa forme la plus concrète."
+  },
+  {
+    text: "Une PME mesure chaque trimestre la satisfaction de ses clients par un questionnaire et ajuste son offre en fonction des résultats.",
+    ctx: "La part de marché de l'entreprise a progressé de 3 points en un an.",
+    answer: "perf",
+    fb: "Satisfaction clientèle et part de marché sont des critères de performance commerciale, composante de la performance économique."
+  },
+  {
+    text: "Une entreprise verse chaque année une partie de ses bénéfices à une fondation pour la recherche médicale.",
+    ctx: "Cette politique de mécénat est inscrite dans sa charte RSE depuis 2015.",
+    answer: "sot",
+    fb: "Le mécénat est une action citoyenne recommandée par le Livre Vert de la Commission européenne. C'est un engagement sociétal volontaire."
+  },
+  {
+    text: "L'objectif de Danone est d'augmenter son chiffre d'affaires de 3 à 5 % d'ici trois ans.",
+    ctx: "Cet objectif est mesurable et limité dans le temps.",
+    answer: "eco",
+    fb: "Attention : ici ce n'est pas la finalité (raison d'être) mais un objectif économique — mesurable et limité dans le temps — qui concrétise la finalité de l'entreprise."
+  }
+];
+
+// ══════════════════════════════════════════════
+// STATE
+// ══════════════════════════════════════════════
+let idx = 0, score = 0, rights = 0;
+let history = []; // track right/wrong
+let shuffled = [];
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// ══════════════════════════════════════════════
+// GAME
+// ══════════════════════════════════════════════
+function go() {
+  shuffled = shuffle(situations);
+  document.getElementById('splash').classList.add('out');
+  setTimeout(() => {
+    document.getElementById('game').classList.add('on');
+    showSit();
+  }, 400);
+}
+
+function showSit() {
+  const s = shuffled[idx];
+  document.getElementById('sitLabel').textContent = `SITUATION N°${idx + 1}`;
+  document.getElementById('sitText').textContent = s.text;
+  document.getElementById('sitCtx').textContent = s.ctx;
+  document.getElementById('roundTxt').textContent = `${idx + 1} / ${shuffled.length}`;
+  document.getElementById('progFill').style.width = `${(idx / shuffled.length) * 100}%`;
+
+  // Reset buttons
+  document.querySelectorAll('.cat-btn').forEach(b => {
+    b.disabled = false;
+    b.className = 'cat-btn';
+    b.setAttribute('data-cat', b.getAttribute('data-cat'));
+  });
+  document.getElementById('fb').classList.remove('on');
+  document.getElementById('fb').className = 'fb';
+  document.getElementById('nxtBtn').classList.remove('on');
+
+  // Re-animate card
+  const card = document.getElementById('sitCard');
+  card.style.animation = 'none';
+  card.offsetHeight;
+  card.style.animation = 'cardIn .4s cubic-bezier(.22,1,.36,1)';
+}
+
+function pick(cat) {
+  const s = shuffled[idx];
+  const btns = document.querySelectorAll('.cat-btn');
+  btns.forEach(b => b.disabled = true);
+
+  const clicked = document.querySelector(`.cat-btn[data-cat="${cat}"]`);
+  const correct = document.querySelector(`.cat-btn[data-cat="${s.answer}"]`);
+  const fb = document.getElementById('fb');
+
+  if (cat === s.answer) {
+    clicked.classList.add('right');
+    fb.className = 'fb on ok';
+    fb.innerHTML = `<strong>✅ Bien joué !</strong> ${s.fb}`;
+    score++; rights++;
+    history.push(true);
+  } else {
+    clicked.classList.add('wrong');
+    correct.classList.add('actual');
+    fb.className = 'fb on ko';
+    fb.innerHTML = `<strong>❌ Pas cette fois !</strong> ${s.fb}`;
+    history.push(false);
+  }
+
+  document.getElementById('scoreTxt').textContent = score;
+  document.getElementById('nxtBtn').classList.add('on');
+}
+
+function next() {
+  idx++;
+  if (idx >= shuffled.length) {
+    showEnd();
+  } else {
+    showSit();
+  }
+}
+
+function showEnd() {
+  document.getElementById('game').classList.remove('on');
+  const el = document.getElementById('end');
+  el.classList.add('on');
+
+  const pct = Math.round((rights / shuffled.length) * 100);
+  document.getElementById('eScore').textContent = score;
+  document.getElementById('eRight').textContent = `${rights}/${shuffled.length}`;
+  document.getElementById('ePct').textContent = `${pct}%`;
+
+  // Recap dots
+  const recap = document.getElementById('eRecap');
+  history.forEach((ok, i) => {
+    const d = document.createElement('div');
+    d.className = `e-dot ${ok ? 'ok' : 'ko'}`;
+    d.textContent = ok ? '✓' : '✗';
+    d.style.color = ok ? 'var(--green)' : 'var(--red)';
+    recap.appendChild(d);
+  });
+
+  let msg;
+  if (pct >= 80) msg = "🌟 Impressionnant ! Vous avez déjà une excellente intuition sur les finalités et la performance de l'entreprise. Le cours va vous permettre d'approfondir tout ça !";
+  else if (pct >= 55) msg = "👍 Bon début ! Certaines catégories sont bien identifiées, d'autres méritent d'être approfondies. C'est exactement l'objectif du cours qui va suivre !";
+  else msg = "💪 Pas de stress ! Ce brise-glace était là pour découvrir les notions. Le cours va vous aider à bien distinguer chaque catégorie. Vous verrez, ça va devenir limpide !";
+  document.getElementById('eMsg').textContent = msg;
+
+  // Confetti
+  const em = ['🎉','⭐','💰','👥','🌱','📈','🎓','✨'];
+  for (let i = 0; i < 20; i++) {
+    setTimeout(() => {
+      const c = document.createElement('div');
+      c.className = 'confetti'; c.textContent = em[Math.floor(Math.random() * em.length)];
+      c.style.left = Math.random() * 100 + 'vw';
+      c.style.animationDuration = (2 + Math.random() * 2.5) + 's';
+      document.body.appendChild(c);
+      setTimeout(() => c.remove(), 5000);
+    }, i * 80);
+  }
+}
+</script>
+</body>
+</html>
